@@ -18,7 +18,10 @@ public class LanguageManager {
     public LanguageManager(EntityEditor plugin) {
         this.plugin = plugin;
         plugin.saveDefaultConfig(); // Saves config.yml if needed
-        plugin.saveResource("messages.yml", false); // Saves our lang file
+        File messagesFile = new File(plugin.getDataFolder(), "messages.yml");
+        if (!messagesFile.exists()) {
+            plugin.saveResource("messages.yml", false); // Saves our lang file
+        }
         reload();
     }
 
