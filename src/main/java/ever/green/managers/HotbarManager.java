@@ -87,13 +87,22 @@ public class HotbarManager {
                 inv.setItem(4, buildItem(Material.COMPARATOR, 1, "rotate_yaw", "rotate_yaw"));
                 inv.setItem(5, buildItem(Material.REPEATER, 1, "rotate_pitch", "rotate_pitch"));
 
-                if (target instanceof LivingEntity) {
+                if (target instanceof LivingEntity || isBoat(target)) {
                     inv.setItem(6, buildItem(Material.ICE, 1, "toggle_ai", "toggle_ai"));
                 }
             }
             case MOB_PAGE_2 -> {
-                inv.setItem(0, selector);
-                // Swapped the useless invuln button for the Name Tag!
+                inv.setItem(0, ItemUtil.createEditorItem(
+                        Material.WATER_BUCKET, 1,
+                        lang.getMessage("items.mob_clipboard.name").equals(net.kyori.adventure.text.Component.text("Missing: items.mob_clipboard.name"))
+                                ? ever.green.utils.ColorUtil.parse("&#48ab76Copy / Paste Properties")
+                                : lang.getMessage("items.mob_clipboard.name"),
+                        "mob_clipboard",
+                        java.util.List.of(
+                                ever.green.utils.ColorUtil.parse("&#7db597Left-Click &fto copy /ee properties"),
+                                ever.green.utils.ColorUtil.parse("&#7db597Right-Click &fto paste onto entity")
+                        )
+                ));
                 inv.setItem(1, buildItem(Material.NAME_TAG, 1, "edit_name", "edit_name"));
                 inv.setItem(2, buildItem(Material.BELL, 1, "toggle_silence", "toggle_silence"));
                 inv.setItem(3, buildItem(Material.ENCHANTED_BOOK, 1, "toggle_glow", "toggle_glow"));
@@ -119,6 +128,12 @@ public class HotbarManager {
         for (int i = 0; i <= 8; i++) {
             if (inv.getItem(i) == null) inv.setItem(i, ItemUtil.craftFiller());
         }
+    }
+
+    private boolean isBoat(Entity target) {
+        if (target == null) return false;
+        String name = target.getType().name();
+        return name.contains("BOAT") || name.contains("RAFT");
     }
 
     // Helper to ensure the clock shows up for Slimes, Zombies, and Piglins too!

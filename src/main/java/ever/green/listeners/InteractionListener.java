@@ -61,6 +61,7 @@ public class InteractionListener implements Listener {
     private final LanguageManager lang;
 
     private final Map<UUID, PoseClipboard[]> clipboards = new HashMap<>();
+    private final Map<UUID, MobClipboard> mobClipboards = new HashMap<>();
     private final Map<UUID, Long> lastInteract = new HashMap<>();
     private final Map<UUID, Long> lastEntityInteract = new HashMap<>();
     private final Map<UUID, Long> lastAiWarning = new HashMap<>();
@@ -83,6 +84,7 @@ public class InteractionListener implements Listener {
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         clipboards.remove(uuid);
+        mobClipboards.remove(uuid);
         lastInteract.remove(uuid);
         lastEntityInteract.remove(uuid);
         lastAiWarning.remove(uuid);
@@ -131,19 +133,24 @@ public class InteractionListener implements Listener {
     @EventHandler
     public void onEntitiesLoad(EntitiesLoadEvent event) {
         for (Entity entity : event.getEntities()) {
-            if (!(entity instanceof LivingEntity living)) {
+            if (!isFrozen(entity)) {
                 continue;
             }
 
-            if (!isFrozen(living)) {
-                continue;
-            }
-
-            stopPendingMovement(living);
-            living.setAI(false);
-
-            if (!(living instanceof ArmorStand)) {
-                living.setInvulnerable(true);
+            if (entity instanceof LivingEntity living) {
+                stopPendingMovement(living);
+                living.setAI(false);
+                living.setRemoveWhenFarAway(false);
+                if (living instanceof WanderingTrader trader) {
+                    trader.setDespawnDelay(Integer.MAX_VALUE);
+                }
+                if (!(living instanceof ArmorStand)) {
+                    living.setInvulnerable(true);
+                }
+            } else if (isBoat(entity)) {
+                entity.setVelocity(new Vector(0, 0, 0));
+                entity.setGravity(false);
+                entity.setInvulnerable(true);
             }
         }
     }
@@ -166,6 +173,16 @@ public class InteractionListener implements Listener {
             event.setCancelled(true);
             player.sendActionBar(
                     ColorUtil.parse("<red>Unfreeze this pet before changing its state.")
+            );
+            return;
+        }
+
+        if (!sessionManager.isInEditorMode(player)
+                && isFrozen(clicked)
+                && isBoat(clicked)) {
+            event.setCancelled(true);
+            player.sendActionBar(
+                    ColorUtil.parse("<red>Unfreeze this boat before riding it.")
             );
             return;
         }
@@ -290,10 +307,40 @@ public class InteractionListener implements Listener {
 
         stopPendingMovement(living);
         living.setAI(false);
+        living.setRemoveWhenFarAway(false);
+        if (living instanceof WanderingTrader trader) {
+            trader.setDespawnDelay(Integer.MAX_VALUE);
+        }
 
         if (!(living instanceof ArmorStand)) {
             living.setInvulnerable(true);
         }
+    }
+
+    private void freezeBoat(Entity boat) {
+        PersistentDataContainer data = boat.getPersistentDataContainer();
+        if (!isFrozen(boat)) {
+            data.set(previousInvulnerableKey, PersistentDataType.BYTE, boat.isInvulnerable() ? (byte) 1 : (byte) 0);
+        }
+        data.set(frozenKey, PersistentDataType.BYTE, (byte) 1);
+        boat.setVelocity(new Vector(0, 0, 0));
+        boat.setGravity(false);
+        boat.setInvulnerable(true);
+    }
+
+    private void unfreezeBoat(Entity boat) {
+        PersistentDataContainer data = boat.getPersistentDataContainer();
+        boolean wasInvulnerable = data.getOrDefault(previousInvulnerableKey, PersistentDataType.BYTE, (byte) 0) == 1;
+        data.remove(frozenKey);
+        data.remove(previousInvulnerableKey);
+        boat.setGravity(true);
+        boat.setInvulnerable(wasInvulnerable);
+    }
+
+    private boolean isBoat(Entity entity) {
+        if (entity == null) return false;
+        String name = entity.getType().name();
+        return name.contains("BOAT") || name.contains("RAFT");
     }
 
     private void unfreezeEntity(LivingEntity living) {
@@ -403,6 +450,11 @@ public class InteractionListener implements Listener {
 
         if (isBlacklisted(clicked)) {
             player.sendActionBar(lang.getMessage("actionbar.blacklisted"));
+            return;
+        }
+
+        if (isBoat(clicked) && !clicked.getPassengers().isEmpty()) {
+            player.sendActionBar(ColorUtil.parse("<red>Cannot select a boat while someone is sitting in it!"));
             return;
         }
 
@@ -551,6 +603,14 @@ public class InteractionListener implements Listener {
                         player.sendActionBar(
                                 lang.getMessage("actionbar.ai", "%state%", "Frozen")
                         );
+                    }
+                } else if (isBoat(target)) {
+                    if (isFrozen(target)) {
+                        unfreezeBoat(target);
+                        player.sendActionBar(lang.getMessage("actionbar.ai", "%state%", "Unfrozen"));
+                    } else {
+                        freezeBoat(target);
+                        player.sendActionBar(lang.getMessage("actionbar.ai", "%state%", "Frozen"));
                     }
                 }
 
@@ -723,6 +783,9 @@ public class InteractionListener implements Listener {
                                                             if (target instanceof LivingEntity living) {
                                                                 living.setRemoveWhenFarAway(false);
                                                             }
+                                                            if (target instanceof WanderingTrader trader) {
+                                                                trader.setDespawnDelay(Integer.MAX_VALUE);
+                                                            }
                                                             // FIX: ArmorStands show through walls (holograms), Mobs act like vanilla tags
                                                             if (target instanceof ArmorStand) {
                                                                 target.setCustomNameVisible(true);
@@ -824,6 +887,25 @@ public class InteractionListener implements Listener {
             case "equipment_gui" -> {
                 if (target instanceof ArmorStand stand) {
                     plugin.getGuiManager().openEquipmentGUI(player, stand);
+                }
+                return;
+            }
+
+            case "mob_clipboard" -> {
+                if (isLeftClick) {
+                    mobClipboards.put(player.getUniqueId(), new MobClipboard(target, isFrozen(target)));
+                    player.sendActionBar(ColorUtil.parse("&#48ab76Copied /ee properties!"));
+                    player.playSound(player.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 2f);
+                } else {
+                    MobClipboard board = mobClipboards.get(player.getUniqueId());
+                    if (board == null) {
+                        player.sendActionBar(ColorUtil.parse("<red>No /ee properties copied yet! Left-click an entity to copy."));
+                        player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_VILLAGER_NO, 1f, 1f);
+                        return;
+                    }
+                    board.applyTo(target, this);
+                    player.sendActionBar(ColorUtil.parse("&#48ab76Applied copied /ee properties!"));
+                    player.playSound(player.getLocation(), org.bukkit.Sound.BLOCK_ANVIL_USE, 0.5f, 2f);
                 }
                 return;
             }
@@ -1051,6 +1133,97 @@ public class InteractionListener implements Listener {
             case CAMEL -> List.of(Material.CACTUS);
             default -> List.of();
         };
+    }
+
+    private static class MobClipboard {
+        final boolean frozen;
+        final boolean silent;
+        final boolean glowing;
+        final Component customName;
+        final boolean customNameVisible;
+        final Boolean isBaby;
+        final Boolean ageLocked;
+        final float yaw;
+        final float pitch;
+
+        MobClipboard(Entity entity, boolean frozen) {
+            this.frozen = frozen;
+            this.silent = entity.isSilent();
+            this.glowing = entity.isGlowing();
+            this.customName = entity.customName();
+            this.customNameVisible = entity.isCustomNameVisible();
+            this.yaw = entity.getLocation().getYaw();
+            this.pitch = entity.getLocation().getPitch();
+
+            if (entity instanceof Ageable ageable) {
+                this.isBaby = !ageable.isAdult();
+                this.ageLocked = ageable.getAgeLock();
+            } else if (entity instanceof Zombie zombie) {
+                this.isBaby = zombie.isBaby();
+                this.ageLocked = null;
+            } else if (entity instanceof org.bukkit.entity.PiglinAbstract piglin) {
+                this.isBaby = piglin.isBaby();
+                this.ageLocked = null;
+            } else {
+                this.isBaby = null;
+                this.ageLocked = null;
+            }
+        }
+
+        void applyTo(Entity target, InteractionListener listener) {
+            target.setSilent(silent);
+            target.setGlowing(glowing);
+            target.customName(customName);
+            target.setCustomNameVisible(customNameVisible);
+
+            if (target instanceof LivingEntity living) {
+                if (customName != null) {
+                    living.setRemoveWhenFarAway(false);
+                    if (living instanceof WanderingTrader trader) {
+                        trader.setDespawnDelay(Integer.MAX_VALUE);
+                    }
+                }
+                if (frozen && !listener.isFrozen(living)) {
+                    listener.freezeEntity(living);
+                } else if (!frozen && listener.isFrozen(living)) {
+                    listener.unfreezeEntity(living);
+                }
+            } else if (listener.isBoat(target)) {
+                if (frozen && !listener.isFrozen(target)) {
+                    listener.freezeBoat(target);
+                } else if (!frozen && listener.isFrozen(target)) {
+                    listener.unfreezeBoat(target);
+                }
+            }
+
+            if (isBaby != null) {
+                if (target instanceof Ageable ageable) {
+                    if (isBaby) ageable.setBaby();
+                    else ageable.setAdult();
+                } else if (target instanceof Zombie zombie) {
+                    zombie.setBaby(isBaby);
+                } else if (target instanceof org.bukkit.entity.PiglinAbstract piglin) {
+                    piglin.setBaby(isBaby);
+                }
+            }
+
+            if (ageLocked != null && target instanceof Ageable ageable) {
+                ageable.setAgeLock(ageLocked);
+            }
+
+            if (frozen) {
+                Location loc = target.getLocation().clone();
+                loc.setYaw(yaw);
+                loc.setPitch(pitch);
+                UUID id = target.getUniqueId();
+                listener.allowedEditorTeleports.add(id);
+                try {
+                    target.teleport(loc);
+                } finally {
+                    listener.allowedEditorTeleports.remove(id);
+                }
+            }
+        }
     }
 
     private static class PoseClipboard {
