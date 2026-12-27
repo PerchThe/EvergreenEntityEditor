@@ -2,23 +2,34 @@ package ever.green.listeners;
 
 import ever.green.EntityEditor;
 import ever.green.managers.EditorSessionManager;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityPlaceEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.hanging.HangingBreakByEntityEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.vehicle.VehicleDamageEvent;
+import org.bukkit.event.vehicle.VehicleDestroyEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -36,6 +47,105 @@ public class ProtectionListener implements Listener {
 
     public ProtectionListener(EntityEditor plugin) {
         this.sessionManager = plugin.getSessionManager();
+    }
+
+    private Player resolveEditorPlayer(Object source) {
+        if (source instanceof Player p && sessionManager.isInEditorMode(p)) {
+            return p;
+        }
+        if (source instanceof Projectile proj && proj.getShooter() instanceof Player p && sessionManager.isInEditorMode(p)) {
+            return p;
+        }
+        return null;
+    }
+
+    public void registerEntityBreakProtection(Plugin plugin) {
+        String[] candidateClasses = {
+                "io.papermc.paper.event.entity.EntityBreakEvent",
+                "org.bukkit.event.entity.EntityBreakEvent"
+        };
+        for (String className : candidateClasses) {
+            try {
+                Class<? extends Event> entityBreakClass = Class.forName(className).asSubclass(Event.class);
+                Bukkit.getPluginManager().registerEvent(
+                        entityBreakClass,
+                        this,
+                        EventPriority.LOWEST,
+                        (listener, event) -> {
+                            if (!(event instanceof Cancellable cancellable)) return;
+                            try {
+                                Object remover = null;
+                                try {
+                                    remover = event.getClass().getMethod("getRemover").invoke(event);
+                                } catch (NoSuchMethodException ignored) {
+                                    try {
+                                        remover = event.getClass().getMethod("getPlayer").invoke(event);
+                                    } catch (NoSuchMethodException ignored2) {
+                                    }
+                                }
+                                if (resolveEditorPlayer(remover) != null) {
+                                    cancellable.setCancelled(true);
+                                }
+                            } catch (ReflectiveOperationException ignored) {
+                            }
+                        },
+                        plugin,
+                        false
+                );
+            } catch (ClassNotFoundException ignored) {
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onProjectileOrEditorDamage(EntityDamageByEntityEvent event) {
+        if (event.getDamager() instanceof Projectile proj
+                && proj.getShooter() instanceof Player p
+                && sessionManager.isInEditorMode(p)) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onHangingBreakByEntity(HangingBreakByEntityEvent event) {
+        if (resolveEditorPlayer(event.getRemover()) != null) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onVehicleDamage(VehicleDamageEvent event) {
+        if (resolveEditorPlayer(event.getAttacker()) != null) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onVehicleDestroy(VehicleDestroyEvent event) {
+        if (resolveEditorPlayer(event.getAttacker()) != null) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onEntityPlace(EntityPlaceEvent event) {
+        if (event.getPlayer() != null && sessionManager.isInEditorMode(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onBlockBreak(BlockBreakEvent event) {
+        if (sessionManager.isInEditorMode(event.getPlayer())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onArmorStandManipulate(PlayerArmorStandManipulateEvent event) {
+        if (sessionManager.isInEditorMode(event.getPlayer())) {
+            event.setCancelled(true);
+        }
     }
 
     private boolean shouldSendShopWarning(Player player) {

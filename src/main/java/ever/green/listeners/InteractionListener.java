@@ -7,6 +7,7 @@ import ever.green.utils.ColorUtil;
 import ever.green.utils.EditorState;
 import ever.green.utils.ItemUtil;
 import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import io.papermc.paper.registry.data.dialog.ActionButton;
 import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.action.DialogAction;
@@ -273,13 +274,27 @@ public class InteractionListener implements Listener {
         routeInteraction(player, event.getRightClicked(), false);
     }
 
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPrePlayerAttackEntity(PrePlayerAttackEntityEvent event) {
+        Player player = event.getPlayer();
+        if (!sessionManager.isInEditorMode(player)) return;
+        event.setCancelled(true);
+
+        Entity attacked = event.getAttacked();
+        if (attacked instanceof LivingEntity || isBoat(attacked)) {
+            routeInteraction(player, attacked, true);
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onEntityDamage(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof Player player)) return;
         if (!sessionManager.isInEditorMode(player)) return;
         event.setCancelled(true);
 
-        routeInteraction(player, event.getEntity(), true);
+        if (event.getEntity() instanceof LivingEntity || isBoat(event.getEntity())) {
+            routeInteraction(player, event.getEntity(), true);
+        }
     }
 
     private boolean isFrozen(Entity entity) {

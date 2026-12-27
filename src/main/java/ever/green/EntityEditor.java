@@ -34,7 +34,9 @@ public final class EntityEditor extends JavaPlugin {
 
         // Register all listeners!
         getServer().getPluginManager().registerEvents(new InteractionListener(this), this);
-        getServer().getPluginManager().registerEvents(new ProtectionListener(this), this);
+        ProtectionListener protectionListener = new ProtectionListener(this);
+        getServer().getPluginManager().registerEvents(protectionListener, this);
+        protectionListener.registerEntityBreakProtection(this);
         getServer().getPluginManager().registerEvents(guiManager, this);
 
         if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
