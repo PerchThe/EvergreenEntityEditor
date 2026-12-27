@@ -179,10 +179,10 @@ public class InteractionListener implements Listener {
 
         if (!sessionManager.isInEditorMode(player)
                 && isFrozen(clicked)
-                && isBoat(clicked)) {
+                && (clicked instanceof Vehicle || isBoat(clicked))) {
             event.setCancelled(true);
             player.sendActionBar(
-                    ColorUtil.parse("<red>Unfreeze this boat before riding it.")
+                    ColorUtil.parse("<red>Unfreeze this mount before riding it.")
             );
             return;
         }
@@ -338,9 +338,10 @@ public class InteractionListener implements Listener {
     }
 
     private boolean isBoat(Entity entity) {
-        if (entity == null) return false;
+        if (entity == null || entity instanceof LivingEntity) return false;
+        if (entity instanceof Vehicle) return true;
         String name = entity.getType().name();
-        return name.contains("BOAT") || name.contains("RAFT");
+        return name.contains("BOAT") || name.contains("RAFT") || name.contains("MINECART");
     }
 
     private void unfreezeEntity(LivingEntity living) {
@@ -453,8 +454,8 @@ public class InteractionListener implements Listener {
             return;
         }
 
-        if (isBoat(clicked) && !clicked.getPassengers().isEmpty()) {
-            player.sendActionBar(ColorUtil.parse("<red>Cannot select a boat while someone is sitting in it!"));
+        if (!clicked.getPassengers().isEmpty()) {
+            player.sendActionBar(ColorUtil.parse("<red>Cannot select an entity while someone is riding it!"));
             return;
         }
 
