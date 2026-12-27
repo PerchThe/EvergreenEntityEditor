@@ -1,6 +1,7 @@
 package ever.green;
 
 import ever.green.commands.EditorCommand;
+import ever.green.hooks.EntityEditorExpansion;
 import ever.green.listeners.InteractionListener;
 import ever.green.listeners.ProtectionListener;
 import ever.green.managers.EditorSessionManager;
@@ -14,6 +15,7 @@ public final class EntityEditor extends JavaPlugin {
     private EditorSessionManager sessionManager;
     private GUIManager guiManager;
     private LanguageManager languageManager;
+    private EntityEditorExpansion papiExpansion;
 
     @Override
     public void onEnable() {
@@ -35,11 +37,20 @@ public final class EntityEditor extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new ProtectionListener(this), this);
         getServer().getPluginManager().registerEvents(guiManager, this);
 
+        if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            this.papiExpansion = new EntityEditorExpansion(this);
+            this.papiExpansion.register();
+        }
+
         getLogger().info("EvergreenEntityEditor enabled successfully.");
     }
 
     @Override
     public void onDisable() {
+        if (papiExpansion != null) {
+            papiExpansion.unregister();
+            papiExpansion = null;
+        }
         if (sessionManager != null) sessionManager.shutdownRestore();
         getLogger().info("EvergreenEntityEditor disabled.");
     }

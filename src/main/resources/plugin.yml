@@ -3,7 +3,7 @@ version: '1.0.0'
 main: ever.green.EntityEditor
 api-version: '26.1'
 authors: [ Lambrechts ]
-softdepend: [GriefPrevention]
+softdepend: [GriefPrevention, PlaceholderAPI]
 
 commands:
   ee:
