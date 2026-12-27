@@ -19,6 +19,23 @@ public class ColorUtil {
         return MiniMessage.miniMessage().deserialize("<!italic>" + converted);
     }
 
+    public static Component parseWithSprites(@NotNull String text) {
+        Component parsed = parse(text);
+        try {
+            Class<?> util = Class.forName("ever.green.util.SpriteUtil");
+            try {
+                Object res = util.getMethod("applyEmojisAndSprites", Component.class, int.class)
+                        .invoke(null, parsed, 6);
+                if (res instanceof Component c) return c;
+            } catch (NoSuchMethodException ignored) {
+                Object res = util.getMethod("applySprites", Component.class, int.class)
+                        .invoke(null, parsed, 6);
+                if (res instanceof Component c) return c;
+            }
+        } catch (Throwable ignored) {}
+        return parsed;
+    }
+
     public static String convertLegacyToMiniMessage(String text) {
         Matcher matcher = HEX_PATTERN.matcher(text);
         StringBuilder buffer = new StringBuilder();

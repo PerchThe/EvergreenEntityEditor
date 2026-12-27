@@ -779,7 +779,7 @@ public class InteractionListener implements Listener {
                                                             p.playSound(target.getLocation(), org.bukkit.Sound.BLOCK_GRINDSTONE_USE, 1f, 1f);
                                                             p.sendActionBar(ColorUtil.parse("<yellow>Name cleared."));
                                                         } else {
-                                                            target.customName(ColorUtil.parse(text));
+                                                            target.customName(ColorUtil.parseWithSprites(text));
 
                                                             if (target instanceof LivingEntity living) {
                                                                 living.setRemoveWhenFarAway(false);
