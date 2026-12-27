@@ -282,6 +282,14 @@ items:
       - ""
       - "<#7db597>Click here <white>to swap between Baby and Adult."
       - ""
+  toggle_age_lock:
+    name: "<dark_gray>» <white>Toggle <#7db597>Age Lock"
+    lore:
+      - ""
+      - "<white>Keep baby mobs small forever!"
+      - ""
+      - "<#7db597>Click here <white>to toggle age lock."
+      - ""
   untame:
     name: "<dark_gray>» <white>Untame <#7db597>Pet"
     lore:

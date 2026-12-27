@@ -62,6 +62,7 @@ public class InteractionListener implements Listener {
 
     private final Map<UUID, PoseClipboard[]> clipboards = new HashMap<>();
     private final Map<UUID, Long> lastInteract = new HashMap<>();
+    private final Map<UUID, Long> lastEntityInteract = new HashMap<>();
     private final Map<UUID, Long> lastAiWarning = new HashMap<>();
 
     private final NamespacedKey frozenKey;
@@ -83,6 +84,7 @@ public class InteractionListener implements Listener {
         UUID uuid = event.getPlayer().getUniqueId();
         clipboards.remove(uuid);
         lastInteract.remove(uuid);
+        lastEntityInteract.remove(uuid);
         lastAiWarning.remove(uuid);
     }
 
@@ -330,6 +332,10 @@ public class InteractionListener implements Listener {
         if (toolId == null) return;
 
         if ("selector".equals(toolId)) {
+            long lastEnt = lastEntityInteract.getOrDefault(player.getUniqueId(), 0L);
+            if (System.currentTimeMillis() - lastEnt < 150L) {
+                return;
+            }
             sessionManager.setSelection(player, null, false);
             sessionManager.changeState(player, EditorState.EMPTY_PAGE);
         } else if ("place_stand".equals(toolId)) {
@@ -390,6 +396,7 @@ public class InteractionListener implements Listener {
     }
 
     private void routeInteraction(Player player, Entity clicked, boolean isLeftClick) {
+        lastEntityInteract.put(player.getUniqueId(), System.currentTimeMillis());
         ItemStack item = player.getInventory().getItemInMainHand();
         String toolId = getToolId(item);
         if (toolId == null) return;
@@ -710,11 +717,6 @@ public class InteractionListener implements Listener {
                                                             target.customName(null);
                                                             p.playSound(target.getLocation(), org.bukkit.Sound.BLOCK_GRINDSTONE_USE, 1f, 1f);
                                                             p.sendActionBar(ColorUtil.parse("<yellow>Name cleared."));
-
-                                                            if (target instanceof Villager v && !v.hasAI()) {
-                                                                v.setAI(true);
-                                                                v.setAware(true);
-                                                            }
                                                         } else {
                                                             target.customName(ColorUtil.parse(text));
 
@@ -731,14 +733,9 @@ public class InteractionListener implements Listener {
                                                             p.playSound(target.getLocation(), org.bukkit.Sound.BLOCK_ANVIL_USE, 1f, 1f);
                                                             p.sendActionBar(lang.getMessage("actionbar.name_updated"));
 
-                                                            if (target instanceof Villager v) {
-                                                                if (text.trim().equalsIgnoreCase("Bonk")) {
-                                                                    v.setAI(false);
-                                                                    v.setAware(false);
-                                                                } else if (!v.hasAI()) {
-                                                                    v.setAI(true);
-                                                                    v.setAware(true);
-                                                                }
+                                                            if (target instanceof Villager v && text.trim().equalsIgnoreCase("Bonk")) {
+                                                                v.setAI(false);
+                                                                v.setAware(false);
                                                             }
                                                         }
                                                     }

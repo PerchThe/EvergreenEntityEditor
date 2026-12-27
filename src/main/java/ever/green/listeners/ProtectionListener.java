@@ -98,7 +98,9 @@ public class ProtectionListener implements Listener {
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
         if (sessionManager.isInEditorMode(player)) {
-            // FIX: Clear entirely to prevent glass panes from filling the AngelChest
+            // Clear editor tool items from drops and restore the player's real inventory.
+            // Do NOT clear player.getInventory() here so grave plugins (EvergreenGraves at HIGHEST)
+            // can read the restored inventory and save it into the grave.
             event.getDrops().clear();
 
             sessionManager.exitEditorMode(player);
@@ -109,7 +111,6 @@ public class ProtectionListener implements Listener {
                         event.getDrops().add(item.clone());
                     }
                 }
-                player.getInventory().clear();
             }
         }
     }
