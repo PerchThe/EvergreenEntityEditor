@@ -307,6 +307,7 @@ public class InteractionListener implements Listener {
         Player player = event.getPlayer();
         if (!sessionManager.isInEditorMode(player)) return;
         event.setCancelled(true);
+        if (!(event.getRightClicked() instanceof ArmorStand)) return;
         if (event.getHand() != EquipmentSlot.HAND) return;
 
         if (sessionManager.isEditableEntityType(event.getRightClicked())) {
