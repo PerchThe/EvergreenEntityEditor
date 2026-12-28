@@ -87,7 +87,7 @@ public class HotbarManager {
                 inv.setItem(4, buildItem(Material.COMPARATOR, 1, "rotate_yaw", "rotate_yaw"));
                 inv.setItem(5, buildItem(Material.REPEATER, 1, "rotate_pitch", "rotate_pitch"));
 
-                if (target instanceof LivingEntity || isBoat(target)) {
+                if (target instanceof LivingEntity || session.isBoat(target)) {
                     inv.setItem(6, buildItem(Material.ICE, 1, "toggle_ai", "toggle_ai"));
                 }
             }

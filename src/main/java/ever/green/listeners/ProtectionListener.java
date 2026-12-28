@@ -160,8 +160,9 @@ public class ProtectionListener implements Listener {
     }
 
     private boolean isShopContainer(Material m) {
-        if (m == Material.CHEST || m == Material.TRAPPED_CHEST || m == Material.BARREL) return true;
-        return m.name().endsWith("_SHULKER_BOX");
+        if (m == Material.CHEST || m == Material.TRAPPED_CHEST || m == Material.BARREL || m == Material.SHULKER_BOX) return true;
+        String name = m.name();
+        return name.endsWith("_SHULKER_BOX") || name.endsWith("COPPER_CHEST");
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
@@ -182,7 +183,7 @@ public class ProtectionListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void blockQuickShopCommands(PlayerCommandPreprocessEvent event) {
         Player p = event.getPlayer();
         if (!sessionManager.isInEditorMode(p)) return;
@@ -190,9 +191,27 @@ public class ProtectionListener implements Listener {
         String msg = event.getMessage().trim().toLowerCase(Locale.ENGLISH);
         if (!msg.startsWith("/")) return;
         String[] parts = msg.substring(1).split("\\s+");
-        if (parts.length < 2) return;
+        if (parts.length < 1) return;
 
-        String base = parts[0];
+        String rawBase = parts[0];
+        String base = rawBase.contains(":") ? rawBase.substring(rawBase.indexOf(':') + 1) : rawBase;
+
+        // Block conflicting editor/ArtMap commands while in /ee
+        if (rawBase.startsWith("evergreendisplayentities:")
+                || rawBase.startsWith("perchdisplayentities:")
+                || rawBase.startsWith("displayentities:")
+                || rawBase.startsWith("artmap:")
+                || base.equals("de")
+                || base.equals("displayentities")
+                || base.equals("displayentity")
+                || base.equals("art")
+                || base.equals("artmap")) {
+            event.setCancelled(true);
+            p.sendMessage("§cExit /ee editor mode before using that command.");
+            return;
+        }
+
+        if (parts.length < 2) return;
         String sub = parts[1];
 
         boolean quickShopAlias = base.equals("qs") || base.equals("chestshop") || base.equals("quickshop") || base.equals("cs");

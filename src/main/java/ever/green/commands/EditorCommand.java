@@ -38,12 +38,30 @@ public class EditorCommand implements CommandExecutor {
             return true;
         }
 
+        if (sessionManager.isInOtherEditor(player)) {
+            player.sendMessage(ColorUtil.parse("<red>You are already in another editor mode. Exit it before using /ee!"));
+            return true;
+        }
+
         Entity target = player.getTargetEntity(10);
 
-        // FIX: PREVENT COMMAND BYPASS: Nullify target if it is blacklisted!
-        if (sessionManager.isBlacklisted(target)) {
-            player.sendActionBar(plugin.getLang().getMessage("actionbar.blacklisted"));
-            target = null;
+        // Enforce the exact same entity-type, blacklist, passenger, and GP claim filters as right-click selection
+        if (target != null) {
+            if (!sessionManager.isEditableEntityType(target)) {
+                target = null;
+            } else if (sessionManager.isBlacklisted(target)) {
+                player.sendActionBar(plugin.getLang().getMessage("actionbar.blacklisted"));
+                target = null;
+            } else if (!target.getPassengers().isEmpty()) {
+                player.sendActionBar(ColorUtil.parse("<red>Cannot select an entity while someone is riding it!"));
+                target = null;
+            } else {
+                String editError = sessionManager.getEditError(player, target.getLocation());
+                if (editError != null) {
+                    player.sendActionBar(plugin.getLang().getMessage(editError));
+                    target = null;
+                }
+            }
         }
 
         sessionManager.enterEditorMode(player, target);

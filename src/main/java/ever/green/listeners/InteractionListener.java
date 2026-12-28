@@ -32,6 +32,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityMountEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.*;
@@ -120,6 +121,7 @@ public class InteractionListener implements Listener {
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         repairAccidentallyFrozenPlayer(event.getPlayer());
+        sessionManager.clearStaleEditorLock(event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -157,28 +159,53 @@ public class InteractionListener implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onVehicleEnter(VehicleEnterEvent event) {
         if (event.getEntered() instanceof Player player && sessionManager.isInEditorMode(player)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (isFrozen(event.getVehicle())) {
             event.setCancelled(true);
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onEntityMount(EntityMountEvent event) {
+        if (event.getEntity() instanceof Player player && sessionManager.isInEditorMode(player)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (isFrozen(event.getMount())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onEditorEntityRightClick(PlayerInteractEntityEvent event) {
+        Player player = event.getPlayer();
+        if (!sessionManager.isInEditorMode(player)) return;
+        event.setCancelled(true);
+        if (event.getRightClicked() instanceof ArmorStand) return;
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        if (sessionManager.isEditableEntityType(event.getRightClicked())) {
+            routeInteraction(player, event.getRightClicked(), false);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onEntityRightClick(PlayerInteractEntityEvent event) {
         Player player = event.getPlayer();
-
         if (sessionManager.isInEditorMode(player)) {
             event.setCancelled(true);
+            return;
         }
 
         if (event.getRightClicked() instanceof ArmorStand) return;
 
         Entity clicked = event.getRightClicked();
 
-        if (!sessionManager.isInEditorMode(player)
-                && isFrozen(clicked)
-                && clicked instanceof Tameable) {
+        if (isFrozen(clicked) && clicked instanceof Tameable) {
             event.setCancelled(true);
             player.sendActionBar(
                     ColorUtil.parse("<red>Unfreeze this pet before changing its state.")
@@ -186,9 +213,7 @@ public class InteractionListener implements Listener {
             return;
         }
 
-        if (!sessionManager.isInEditorMode(player)
-                && isFrozen(clicked)
-                && (clicked instanceof Vehicle || isBoat(clicked))) {
+        if (isFrozen(clicked) && (clicked instanceof Vehicle || isBoat(clicked))) {
             event.setCancelled(true);
             player.sendActionBar(
                     ColorUtil.parse("<red>Unfreeze this mount before riding it.")
@@ -202,39 +227,51 @@ public class InteractionListener implements Listener {
             migrateLegacyData(villager);
 
             // --- BONK NAMETAG FEATURE ---
-            if (!sessionManager.isInEditorMode(player) && event.getHand() == EquipmentSlot.HAND) {
+            if (event.getHand() == EquipmentSlot.HAND) {
                 ItemStack handItem = player.getInventory().getItemInMainHand();
                 if (handItem.getType() == Material.NAME_TAG && handItem.hasItemMeta() && handItem.getItemMeta().hasDisplayName()) {
                     String plainName = PlainTextComponentSerializer.plainText().serialize(handItem.getItemMeta().displayName());
                     plainName = plainName.replaceAll("^\\[|\\]$", "").trim();
 
-                    if (plainName.equalsIgnoreCase("Bonk")) {
-                        event.setCancelled(true);
-                        villager.setAI(false);
-                        villager.setAware(false);
-                        villager.customName(handItem.getItemMeta().displayName());
-                        villager.setCustomNameVisible(false);
-                        player.sendActionBar(ColorUtil.parse("<#48ab76>Villager Bonked! (AI Frozen)"));
-                        player.playSound(villager.getLocation(), org.bukkit.Sound.BLOCK_ANVIL_LAND, 0.5f, 1.5f);
-                        return;
-                    } else if (!villager.hasAI()) {
-                        event.setCancelled(true);
-                        villager.setAI(true);
-                        villager.setAware(true);
-
-                        // SMART MEMORY FIX: Only wipe memories if the workstation is actually broken.
-                        // This prevents their trades from resetting if you just bonk/un-bonk them.
-                        Location jobSite = villager.getMemory(MemoryKey.JOB_SITE);
-                        if (jobSite != null && jobSite.getBlock().getType().isAir()) {
-                            villager.setMemory(MemoryKey.JOB_SITE, null);
-                            villager.setMemory(MemoryKey.POTENTIAL_JOB_SITE, null);
+                    if (plainName.equalsIgnoreCase("Bonk") || !villager.hasAI()) {
+                        // Require GP build trust inside claims before bonking/un-bonking a villager
+                        if (Bukkit.getPluginManager().getPlugin("GriefPrevention") != null) {
+                            Claim claim = GriefPrevention.instance.dataStore.getClaimAt(villager.getLocation(), false, null);
+                            if (claim != null && claim.allowBuild(player, Material.ARMOR_STAND) != null) {
+                                event.setCancelled(true);
+                                player.sendActionBar(lang.getMessage("actionbar.claim_denied"));
+                                return;
+                            }
                         }
 
-                        villager.customName(handItem.getItemMeta().displayName());
-                        villager.setCustomNameVisible(false);
-                        player.sendActionBar(ColorUtil.parse("<yellow>Villager Un-Bonked! (AI Restored)"));
-                        player.playSound(villager.getLocation(), org.bukkit.Sound.ENTITY_ZOMBIE_VILLAGER_CONVERTED, 0.5f, 1.5f);
-                        return;
+                        if (plainName.equalsIgnoreCase("Bonk")) {
+                            event.setCancelled(true);
+                            villager.setAI(false);
+                            villager.setAware(false);
+                            villager.customName(handItem.getItemMeta().displayName());
+                            villager.setCustomNameVisible(false);
+                            player.sendActionBar(ColorUtil.parse("<#48ab76>Villager Bonked! (AI Frozen)"));
+                            player.playSound(villager.getLocation(), org.bukkit.Sound.BLOCK_ANVIL_LAND, 0.5f, 1.5f);
+                            return;
+                        } else {
+                            event.setCancelled(true);
+                            villager.setAI(true);
+                            villager.setAware(true);
+
+                            // SMART MEMORY FIX: Only wipe memories if the workstation is actually broken.
+                            // This prevents their trades from resetting if you just bonk/un-bonk them.
+                            Location jobSite = villager.getMemory(MemoryKey.JOB_SITE);
+                            if (jobSite != null && jobSite.getBlock().getType().isAir()) {
+                                villager.setMemory(MemoryKey.JOB_SITE, null);
+                                villager.setMemory(MemoryKey.POTENTIAL_JOB_SITE, null);
+                            }
+
+                            villager.customName(handItem.getItemMeta().displayName());
+                            villager.setCustomNameVisible(false);
+                            player.sendActionBar(ColorUtil.parse("<yellow>Villager Un-Bonked! (AI Restored)"));
+                            player.playSound(villager.getLocation(), org.bukkit.Sound.ENTITY_ZOMBIE_VILLAGER_CONVERTED, 0.5f, 1.5f);
+                            return;
+                        }
                     }
                 }
             }
@@ -251,27 +288,30 @@ public class InteractionListener implements Listener {
             }
 
             if (!villager.hasAI() || !villager.isAware()) {
+                String accessErr = sessionManager.getAccessError(player, villager.getLocation());
+                if (accessErr != null) {
+                    event.setCancelled(true);
+                    player.sendActionBar(lang.getMessage(accessErr));
+                    return;
+                }
                 if (villager.hasAI()) {
                     villager.setAI(false);
                 }
                 handleVillagerRestock(player, villager);
             }
         }
-
-        if (!sessionManager.isInEditorMode(player)) return;
-        if (event.getHand() != EquipmentSlot.HAND) return;
-
-        routeInteraction(player, clicked, false);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onArmorStandRightClick(PlayerInteractAtEntityEvent event) {
         Player player = event.getPlayer();
         if (!sessionManager.isInEditorMode(player)) return;
         event.setCancelled(true);
         if (event.getHand() != EquipmentSlot.HAND) return;
 
-        routeInteraction(player, event.getRightClicked(), false);
+        if (sessionManager.isEditableEntityType(event.getRightClicked())) {
+            routeInteraction(player, event.getRightClicked(), false);
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -281,18 +321,18 @@ public class InteractionListener implements Listener {
         event.setCancelled(true);
 
         Entity attacked = event.getAttacked();
-        if (attacked instanceof LivingEntity || isBoat(attacked)) {
+        if (sessionManager.isEditableEntityType(attacked)) {
             routeInteraction(player, attacked, true);
         }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onEntityDamage(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof Player player)) return;
         if (!sessionManager.isInEditorMode(player)) return;
         event.setCancelled(true);
 
-        if (event.getEntity() instanceof LivingEntity || isBoat(event.getEntity())) {
+        if (sessionManager.isEditableEntityType(event.getEntity())) {
             routeInteraction(player, event.getEntity(), true);
         }
     }
@@ -386,7 +426,7 @@ public class InteractionListener implements Listener {
         living.setAI(true);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.LOW)
     public void onToolUse(PlayerInteractEvent event) {
         Player player = event.getPlayer();
         if (!sessionManager.isInEditorMode(player)) return;
@@ -792,6 +832,25 @@ public class InteractionListener implements Listener {
                                         .action(DialogAction.customClick(
                                                 (view, audience) -> {
                                                     if (!(audience instanceof Player p)) return;
+                                                    if (!p.isOnline() || p.isDead()) return;
+                                                    if (sessionManager.isInOtherEditor(p)) {
+                                                        p.sendMessage(ColorUtil.parse("<red>Cannot apply entity name while in another editor mode."));
+                                                        return;
+                                                    }
+                                                    if (!target.isValid() || target.isDead()) {
+                                                        p.sendActionBar(ColorUtil.parse("<red>That entity no longer exists."));
+                                                        return;
+                                                    }
+                                                    if (!target.getWorld().equals(p.getWorld())
+                                                            || target.getLocation().distanceSquared(p.getLocation()) > 225) {
+                                                        p.sendActionBar(ColorUtil.parse("<red>Entity is too far away to edit!"));
+                                                        return;
+                                                    }
+                                                    String editErr = getEditError(p, target.getLocation());
+                                                    if (editErr != null) {
+                                                        p.sendActionBar(lang.getMessage(editErr));
+                                                        return;
+                                                    }
 
                                                     String text = view.getText("entity_name");
 
@@ -828,10 +887,13 @@ public class InteractionListener implements Listener {
                                                     }
 
                                                     Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                                                        if (p.isOnline() && target.isValid()) {
-                                                            sessionManager.enterEditorMode(p, target);
-                                                            EditorState returnState = (target instanceof ArmorStand) ? EditorState.ARMOR_STAND_PAGE_3 : EditorState.MOB_PAGE_2;
-                                                            sessionManager.changeState(p, returnState);
+                                                        if (p.isOnline() && !p.isDead() && target.isValid() && !target.isDead()
+                                                                && target.getWorld().equals(p.getWorld())
+                                                                && !sessionManager.isInOtherEditor(p)) {
+                                                            if (sessionManager.enterEditorMode(p, target)) {
+                                                                EditorState returnState = (target instanceof ArmorStand) ? EditorState.ARMOR_STAND_PAGE_3 : EditorState.MOB_PAGE_2;
+                                                                sessionManager.changeState(p, returnState);
+                                                            }
                                                         }
                                                     }, 1L);
                                                 },
@@ -843,10 +905,13 @@ public class InteractionListener implements Listener {
                                                 (view, audience) -> {
                                                     if (!(audience instanceof Player p)) return;
                                                     Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                                                        if (p.isOnline() && target.isValid()) {
-                                                            sessionManager.enterEditorMode(p, target);
-                                                            EditorState returnState = (target instanceof ArmorStand) ? EditorState.ARMOR_STAND_PAGE_3 : EditorState.MOB_PAGE_2;
-                                                            sessionManager.changeState(p, returnState);
+                                                        if (p.isOnline() && !p.isDead() && target.isValid() && !target.isDead()
+                                                                && target.getWorld().equals(p.getWorld())
+                                                                && !sessionManager.isInOtherEditor(p)) {
+                                                            if (sessionManager.enterEditorMode(p, target)) {
+                                                                EditorState returnState = (target instanceof ArmorStand) ? EditorState.ARMOR_STAND_PAGE_3 : EditorState.MOB_PAGE_2;
+                                                                sessionManager.changeState(p, returnState);
+                                                            }
                                                         }
                                                     }, 1L);
                                                 },
@@ -1105,23 +1170,11 @@ public class InteractionListener implements Listener {
     }
 
     private boolean isBlacklisted(Entity target) {
-        return target instanceof Player || target instanceof EnderDragon || target instanceof Wither || target instanceof Giant;
+        return sessionManager.isBlacklisted(target);
     }
 
     private String getEditError(Player player, Location loc) {
-        if (Bukkit.getPluginManager().getPlugin("GriefPrevention") == null) return null;
-
-        Claim claim = GriefPrevention.instance.dataStore.getClaimAt(loc, false, null);
-
-        if (claim == null) {
-            return "actionbar.not_in_claim";
-        }
-
-        if (claim.allowBuild(player, Material.ARMOR_STAND) != null) {
-            return "actionbar.claim_denied";
-        }
-
-        return null;
+        return sessionManager.getEditError(player, loc);
     }
 
     private EulerAngle getLimbAngle(ArmorStand stand, String toolId) {

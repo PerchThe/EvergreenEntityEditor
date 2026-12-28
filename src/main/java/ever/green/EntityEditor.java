@@ -53,6 +53,7 @@ public final class EntityEditor extends JavaPlugin {
             papiExpansion.unregister();
             papiExpansion = null;
         }
+        if (guiManager != null) guiManager.closeAllAndRestore();
         if (sessionManager != null) sessionManager.shutdownRestore();
         getLogger().info("EvergreenEntityEditor disabled.");
     }
