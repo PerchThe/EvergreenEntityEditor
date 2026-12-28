@@ -5,6 +5,7 @@ import ever.green.hooks.EntityEditorExpansion;
 import ever.green.listeners.InteractionListener;
 import ever.green.listeners.ProtectionListener;
 import ever.green.managers.EditorSessionManager;
+import ever.green.managers.EntityPickerGUI;
 import ever.green.managers.GUIManager;
 import ever.green.managers.LanguageManager;
 import ever.green.utils.ItemUtil;
@@ -14,6 +15,7 @@ public final class EntityEditor extends JavaPlugin {
 
     private EditorSessionManager sessionManager;
     private GUIManager guiManager;
+    private EntityPickerGUI pickerGui;
     private LanguageManager languageManager;
     private EntityEditorExpansion papiExpansion;
 
@@ -27,9 +29,12 @@ public final class EntityEditor extends JavaPlugin {
         // Initialize managers
         this.sessionManager = new EditorSessionManager(this);
         this.guiManager = new GUIManager(this);
+        this.pickerGui = new EntityPickerGUI(this);
 
         if (getCommand("ee") != null) {
-            getCommand("ee").setExecutor(new EditorCommand(this));
+            EditorCommand editorCommand = new EditorCommand(this);
+            getCommand("ee").setExecutor(editorCommand);
+            getCommand("ee").setTabCompleter(editorCommand);
         }
 
         // Register all listeners!
@@ -38,6 +43,7 @@ public final class EntityEditor extends JavaPlugin {
         getServer().getPluginManager().registerEvents(protectionListener, this);
         protectionListener.registerEntityBreakProtection(this);
         getServer().getPluginManager().registerEvents(guiManager, this);
+        getServer().getPluginManager().registerEvents(pickerGui, this);
 
         if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
             this.papiExpansion = new EntityEditorExpansion(this);
@@ -60,5 +66,6 @@ public final class EntityEditor extends JavaPlugin {
 
     public EditorSessionManager getSessionManager() { return sessionManager; }
     public GUIManager getGuiManager() { return guiManager; }
+    public EntityPickerGUI getPickerGui() { return pickerGui; }
     public LanguageManager getLang() { return languageManager; }
 }

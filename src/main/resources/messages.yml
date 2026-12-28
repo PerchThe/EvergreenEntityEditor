@@ -63,6 +63,7 @@ items:
       - ""
       - "<dark_gray>• <white>Click Entity: <gray>Select / Deselect"
       - "<dark_gray>• <white>Click Air: <gray>Clear Selection"
+      - "<dark_gray>• <white>Shift + Click Air: <gray>Open Nearby Picker"
       - ""
   place_stand:
     name: "<#48ab76>Place Armor Stand"

@@ -37,6 +37,19 @@ public class HotbarManager {
         switch (state) {
             case EMPTY_PAGE -> {
                 for (int i = 0; i < 7; i++) inv.setItem(i, selector);
+                inv.setItem(3, ItemUtil.createEditorItem(
+                        Material.COMPASS, 1,
+                        ever.green.utils.ColorUtil.parse("<#48ab76>Nearby Entities Picker"),
+                        "entity_picker",
+                        java.util.List.of(
+                                net.kyori.adventure.text.Component.empty(),
+                                ever.green.utils.ColorUtil.parse("<white>Browse and select nearby entities"),
+                                ever.green.utils.ColorUtil.parse("<white>without needing to aim at them!"),
+                                net.kyori.adventure.text.Component.empty(),
+                                ever.green.utils.ColorUtil.parse("<#7db597>Click here <white>to open picker"),
+                                net.kyori.adventure.text.Component.empty()
+                        )
+                ));
                 if (session.hasSurvivalItem(player, Material.ARMOR_STAND)) {
                     inv.setItem(4, buildItem(Material.ARMOR_STAND, 1, "place_stand", "place_stand"));
                 }

@@ -443,9 +443,18 @@ public class InteractionListener implements Listener {
         String toolId = getToolId(item);
         if (toolId == null) return;
 
+        if ("entity_picker".equals(toolId)) {
+            plugin.getPickerGui().open(player, 12);
+            return;
+        }
+
         if ("selector".equals(toolId)) {
             long lastEnt = lastEntityInteract.getOrDefault(player.getUniqueId(), 0L);
             if (System.currentTimeMillis() - lastEnt < 150L) {
+                return;
+            }
+            if (player.isSneaking()) {
+                plugin.getPickerGui().open(player, 12);
                 return;
             }
             sessionManager.setSelection(player, null, false);
@@ -549,7 +558,7 @@ public class InteractionListener implements Listener {
             return;
         }
 
-        if ("selector".equals(toolId) || "place_stand".equals(toolId)) return;
+        if ("selector".equals(toolId) || "place_stand".equals(toolId) || "entity_picker".equals(toolId)) return;
 
         handleToolUse(player, toolId, isLeftClick, player.isSneaking());
     }

@@ -6,11 +6,17 @@ import ever.green.utils.ColorUtil;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-public class EditorCommand implements CommandExecutor {
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+public class EditorCommand implements CommandExecutor, TabCompleter {
 
     private final EntityEditor plugin;
 
@@ -25,13 +31,29 @@ public class EditorCommand implements CommandExecutor {
             return true;
         }
 
-        // FIX: Prevent players from entering editor mode while dead
         if (player.isDead()) {
             player.sendMessage(ColorUtil.parse("<red>You cannot use the editor while dead."));
             return true;
         }
 
         EditorSessionManager sessionManager = plugin.getSessionManager();
+
+        if (args.length >= 1) {
+            String sub = args[0].toLowerCase(Locale.ROOT);
+            if (sub.equals("list") || sub.equals("ls") || sub.equals("pick") || sub.equals("gui")) {
+                int radius = 12;
+                if (args.length >= 2) {
+                    try {
+                        radius = Integer.parseInt(args[1]);
+                    } catch (NumberFormatException e) {
+                        player.sendMessage(ColorUtil.parse("<red>Please enter a valid radius (1-15). Usage: <white>/ee list [radius]"));
+                        return true;
+                    }
+                }
+                plugin.getPickerGui().open(player, radius);
+                return true;
+            }
+        }
 
         if (sessionManager.isInEditorMode(player)) {
             sessionManager.exitEditorMode(player);
@@ -66,5 +88,24 @@ public class EditorCommand implements CommandExecutor {
 
         sessionManager.enterEditorMode(player, target);
         return true;
+    }
+
+    @Override
+    public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
+        if (args.length == 1) {
+            String prefix = args[0].toLowerCase(Locale.ROOT);
+            if ("list".startsWith(prefix)) {
+                return List.of("list");
+            }
+            return Collections.emptyList();
+        }
+        if (args.length == 2) {
+            String sub = args[0].toLowerCase(Locale.ROOT);
+            if (sub.equals("list") || sub.equals("ls") || sub.equals("pick") || sub.equals("gui")) {
+                String prefix = args[1].toLowerCase(Locale.ROOT);
+                return List.of("5", "10", "15").stream().filter(s -> s.startsWith(prefix)).toList();
+            }
+        }
+        return Collections.emptyList();
     }
 }
