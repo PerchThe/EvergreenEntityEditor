@@ -291,6 +291,10 @@ public class EditorSessionManager {
         }
     }
 
+    public boolean hasActiveEditors() {
+        return !savedInventories.isEmpty();
+    }
+
     public boolean isInEditorMode(Player player) {
         return savedInventories.containsKey(player.getUniqueId());
     }

@@ -67,22 +67,26 @@ public class ProtectionListener implements Listener {
         for (String className : candidateClasses) {
             try {
                 Class<? extends Event> entityBreakClass = Class.forName(className).asSubclass(Event.class);
+                java.lang.reflect.Method removerMethod = null;
+                try {
+                    removerMethod = entityBreakClass.getMethod("getRemover");
+                } catch (NoSuchMethodException ignored) {
+                    try {
+                        removerMethod = entityBreakClass.getMethod("getPlayer");
+                    } catch (NoSuchMethodException ignored2) {
+                    }
+                }
+                final java.lang.reflect.Method cachedMethod = removerMethod;
+                if (cachedMethod == null) continue;
                 Bukkit.getPluginManager().registerEvent(
                         entityBreakClass,
                         this,
                         EventPriority.LOWEST,
                         (listener, event) -> {
+                            if (!sessionManager.hasActiveEditors()) return;
                             if (!(event instanceof Cancellable cancellable)) return;
                             try {
-                                Object remover = null;
-                                try {
-                                    remover = event.getClass().getMethod("getRemover").invoke(event);
-                                } catch (NoSuchMethodException ignored) {
-                                    try {
-                                        remover = event.getClass().getMethod("getPlayer").invoke(event);
-                                    } catch (NoSuchMethodException ignored2) {
-                                    }
-                                }
+                                Object remover = cachedMethod.invoke(event);
                                 if (resolveEditorPlayer(remover) != null) {
                                     cancellable.setCancelled(true);
                                 }
