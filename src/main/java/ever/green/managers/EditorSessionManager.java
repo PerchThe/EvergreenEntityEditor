@@ -132,10 +132,26 @@ public class EditorSessionManager {
     }
 
     public String getAccessError(Player player, Location loc) {
+        return getAccessError(player, loc, null);
+    }
+
+    public String getAccessError(Player player, Location loc, org.bukkit.event.Event triggeringEvent) {
         if (Bukkit.getPluginManager().getPlugin("GriefPrevention") == null) return null;
+
+        me.ryanhamshire.GriefPrevention.PlayerData playerData =
+                GriefPrevention.instance.dataStore.getPlayerData(player.getUniqueId());
+        if (playerData != null && playerData.ignoreClaims) return null;
 
         Claim claim = GriefPrevention.instance.dataStore.getClaimAt(loc, false, null);
         if (claim == null) return null;
+
+        if (triggeringEvent != null) {
+            // Pass triggeringEvent through GP's ClaimPermissionCheckEvent so GPFlags (e.g. AllowVillagerTrading) are respected
+            if (claim.checkPermission(player, me.ryanhamshire.GriefPrevention.ClaimPermission.Inventory, triggeringEvent) != null) {
+                return "actionbar.claim_denied";
+            }
+            return null;
+        }
 
         if (claim.allowAccess(player) != null) {
             return "actionbar.claim_denied";

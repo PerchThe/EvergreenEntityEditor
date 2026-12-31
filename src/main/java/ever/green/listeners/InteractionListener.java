@@ -288,7 +288,7 @@ public class InteractionListener implements Listener {
             }
 
             if (!villager.hasAI() || !villager.isAware()) {
-                String accessErr = sessionManager.getAccessError(player, villager.getLocation());
+                String accessErr = sessionManager.getAccessError(player, villager.getLocation(), event);
                 if (accessErr != null) {
                     event.setCancelled(true);
                     player.sendActionBar(lang.getMessage(accessErr));
