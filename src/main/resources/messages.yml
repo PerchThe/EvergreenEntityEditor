@@ -303,10 +303,11 @@ items:
     name: "<dark_gray>» <white>Edit <#7db597>Name"
     lore:
       - ""
-      - "<white>Give your entity a custom display name!"
+      - "<white>Give your entity a custom name or hide its nametag!"
       - ""
-      - "<#7db597>Click here <white>to change the name."
-      - "<white>Supports color codes!"
+      - "<dark_gray>• <white>Click: <gray>Edit Name & Hide Nametag"
+      - "<dark_gray>• <white>Shift + Click: <gray>Quick-Toggle Hide Nametag"
+      - "<white>Supports color codes & hides Dinnerbone/jeb_ tags!"
       - ""
   clipboard:
     name: "<#48ab76>Clipboard <white>%slot%"

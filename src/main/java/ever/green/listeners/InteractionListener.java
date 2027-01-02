@@ -19,6 +19,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickCallback;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -826,13 +827,34 @@ public class InteractionListener implements Listener {
             }
 
             case "edit_name" -> {
+                // Shift-Click quick-toggles Hide Nametag without opening the dialog
+                if (player.isSneaking()) {
+                    boolean nextHidden = !plugin.getHiddenNameManager().isNameHidden(target);
+                    plugin.getHiddenNameManager().setNameHidden(target, nextHidden);
+                    player.playSound(target.getLocation(), org.bukkit.Sound.UI_BUTTON_CLICK, 0.7f, nextHidden ? 0.9f : 1.3f);
+                    player.sendActionBar(ColorUtil.parse(nextHidden
+                            ? "<dark_gray>» <white>Nametag: <#48ab76>Hidden <gray>(Dinnerbone / jeb_ still work!)"
+                            : "<dark_gray>» <white>Nametag: <#7db597>Visible"));
+                    return;
+                }
+
                 sessionManager.exitEditorMode(player);
+
+                Component existingNameComp = target.customName();
+                String initialName = existingNameComp == null
+                        ? ""
+                        : LegacyComponentSerializer.builder().character('&').hexColors().build().serialize(existingNameComp);
+                boolean currentlyHidden = plugin.getHiddenNameManager().isNameHidden(target);
 
                 Dialog dialog = Dialog.create(builder -> builder.empty()
                         .base(DialogBase.builder(Component.text("Edit Entity Name", TextColor.color(0x48ab76)))
                                 .canCloseWithEscape(false)
                                 .inputs(List.of(
                                         DialogInput.text("entity_name", Component.text("New Name (Leave blank to clear)"))
+                                                .initial(initialName)
+                                                .build(),
+                                        DialogInput.bool("hide_name", Component.text("Hide Nametag (keeps Dinnerbone / jeb_ effects)"))
+                                                .initial(currentlyHidden)
                                                 .build()
                                 ))
                                 .build()
@@ -863,15 +885,20 @@ public class InteractionListener implements Listener {
                                                     }
 
                                                     String text = view.getText("entity_name");
+                                                    Boolean hideVal = view.getBoolean("hide_name");
+                                                    boolean hideName = Boolean.TRUE.equals(hideVal);
 
                                                     if (text != null && !text.equalsIgnoreCase("cancel")) {
                                                         if (text.isBlank() || text.equalsIgnoreCase("clear")) {
+                                                            plugin.getHiddenNameManager().setNameHidden(target, false);
                                                             target.setCustomNameVisible(false);
                                                             target.customName(null);
                                                             p.playSound(target.getLocation(), org.bukkit.Sound.BLOCK_GRINDSTONE_USE, 1f, 1f);
                                                             p.sendActionBar(ColorUtil.parse("<yellow>Name cleared."));
                                                         } else {
-                                                            target.customName(ColorUtil.parseWithSprites(text));
+                                                            if (!text.equals(initialName) || existingNameComp == null) {
+                                                                target.customName(ColorUtil.parseWithSprites(text));
+                                                            }
 
                                                             if (target instanceof LivingEntity living) {
                                                                 living.setRemoveWhenFarAway(false);
@@ -879,15 +906,13 @@ public class InteractionListener implements Listener {
                                                             if (target instanceof WanderingTrader trader) {
                                                                 trader.setDespawnDelay(Integer.MAX_VALUE);
                                                             }
-                                                            // FIX: ArmorStands show through walls (holograms), Mobs act like vanilla tags
-                                                            if (target instanceof ArmorStand) {
-                                                                target.setCustomNameVisible(true);
-                                                            } else {
-                                                                target.setCustomNameVisible(false);
-                                                            }
+
+                                                            plugin.getHiddenNameManager().setNameHidden(target, hideName);
 
                                                             p.playSound(target.getLocation(), org.bukkit.Sound.BLOCK_ANVIL_USE, 1f, 1f);
-                                                            p.sendActionBar(lang.getMessage("actionbar.name_updated"));
+                                                            p.sendActionBar(hideName
+                                                                    ? ColorUtil.parse("<dark_gray>» <#7db597>Name updated! <gray>(Nametag hidden)")
+                                                                    : lang.getMessage("actionbar.name_updated"));
 
                                                             if (target instanceof Villager v && text.trim().equalsIgnoreCase("Bonk")) {
                                                                 v.setAI(false);
@@ -992,7 +1017,7 @@ public class InteractionListener implements Listener {
 
             case "mob_clipboard" -> {
                 if (isLeftClick) {
-                    mobClipboards.put(player.getUniqueId(), new MobClipboard(target, isFrozen(target)));
+                    mobClipboards.put(player.getUniqueId(), new MobClipboard(target, isFrozen(target), plugin.getHiddenNameManager().isNameHidden(target)));
                     player.sendActionBar(ColorUtil.parse("&#48ab76Copied /ee properties!"));
                     player.playSound(player.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 2f);
                 } else {
@@ -1015,13 +1040,13 @@ public class InteractionListener implements Listener {
                     PoseClipboard[] playerBoards = clipboards.computeIfAbsent(player.getUniqueId(), k -> new PoseClipboard[3]);
 
                     if (isLeftClick) {
-                        playerBoards[slotIndex] = new PoseClipboard(stand);
+                        playerBoards[slotIndex] = new PoseClipboard(stand, plugin.getHiddenNameManager().isNameHidden(stand));
                         player.sendActionBar(lang.getMessage("actionbar.clipboard_copied", "%slot%", String.valueOf(slotIndex + 1)));
                         player.playSound(player.getLocation(), org.bukkit.Sound.BLOCK_NOTE_BLOCK_CHIME, 1f, 2f);
                     } else {
                         PoseClipboard board = playerBoards[slotIndex];
                         if (board != null) {
-                            board.applyTo(stand);
+                            board.applyTo(stand, plugin.getHiddenNameManager());
                             player.sendActionBar(lang.getMessage("actionbar.clipboard_pasted", "%slot%", String.valueOf(slotIndex + 1)));
                             player.playSound(player.getLocation(), org.bukkit.Sound.BLOCK_ANVIL_USE, 0.5f, 2f);
                         } else {
@@ -1228,17 +1253,19 @@ public class InteractionListener implements Listener {
         final boolean glowing;
         final Component customName;
         final boolean customNameVisible;
+        final boolean hideName;
         final Boolean isBaby;
         final Boolean ageLocked;
         final float yaw;
         final float pitch;
 
-        MobClipboard(Entity entity, boolean frozen) {
+        MobClipboard(Entity entity, boolean frozen, boolean hideName) {
             this.frozen = frozen;
             this.silent = entity.isSilent();
             this.glowing = entity.isGlowing();
             this.customName = entity.customName();
             this.customNameVisible = entity.isCustomNameVisible();
+            this.hideName = hideName;
             this.yaw = entity.getLocation().getYaw();
             this.pitch = entity.getLocation().getPitch();
 
@@ -1261,7 +1288,10 @@ public class InteractionListener implements Listener {
             target.setSilent(silent);
             target.setGlowing(glowing);
             target.customName(customName);
-            target.setCustomNameVisible(customNameVisible);
+            listener.plugin.getHiddenNameManager().setNameHidden(target, hideName);
+            if (!hideName) {
+                target.setCustomNameVisible(customNameVisible);
+            }
 
             if (target instanceof LivingEntity living) {
                 if (customName != null) {
@@ -1316,10 +1346,10 @@ public class InteractionListener implements Listener {
     private static class PoseClipboard {
         EulerAngle head, body, lArm, rArm, lLeg, rLeg;
         double scale = 1.0;
-        boolean hasArms, hasBasePlate, isSmall, isVisible, isGlowing, isInvulnerable, customNameVisible;
+        boolean hasArms, hasBasePlate, isSmall, isVisible, isGlowing, isInvulnerable, customNameVisible, hideName;
         Component customName;
 
-        PoseClipboard(ArmorStand stand) {
+        PoseClipboard(ArmorStand stand, boolean hideName) {
             this.head = stand.getHeadPose();
             this.body = stand.getBodyPose();
             this.lArm = stand.getLeftArmPose();
@@ -1335,6 +1365,7 @@ public class InteractionListener implements Listener {
             this.isInvulnerable = stand.isInvulnerable();
 
             this.customNameVisible = stand.isCustomNameVisible();
+            this.hideName = hideName;
             this.customName = stand.customName();
 
             if (stand.getAttribute(Attribute.SCALE) != null) {
@@ -1342,7 +1373,7 @@ public class InteractionListener implements Listener {
             }
         }
 
-        void applyTo(ArmorStand stand) {
+        void applyTo(ArmorStand stand, ever.green.managers.HiddenNameManager hiddenNameManager) {
             stand.setHeadPose(head);
             stand.setBodyPose(body);
             stand.setLeftArmPose(lArm);
@@ -1357,8 +1388,11 @@ public class InteractionListener implements Listener {
             stand.setGlowing(isGlowing);
             stand.setInvulnerable(isInvulnerable);
 
-            stand.setCustomNameVisible(customNameVisible);
             stand.customName(customName);
+            hiddenNameManager.setNameHidden(stand, hideName);
+            if (!hideName) {
+                stand.setCustomNameVisible(customNameVisible);
+            }
 
             if (stand.getAttribute(Attribute.SCALE) != null) {
                 stand.getAttribute(Attribute.SCALE).setBaseValue(scale);

@@ -7,6 +7,7 @@ import ever.green.listeners.ProtectionListener;
 import ever.green.managers.EditorSessionManager;
 import ever.green.managers.EntityPickerGUI;
 import ever.green.managers.GUIManager;
+import ever.green.managers.HiddenNameManager;
 import ever.green.managers.LanguageManager;
 import ever.green.utils.ItemUtil;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -16,6 +17,7 @@ public final class EntityEditor extends JavaPlugin {
     private EditorSessionManager sessionManager;
     private GUIManager guiManager;
     private EntityPickerGUI pickerGui;
+    private HiddenNameManager hiddenNameManager;
     private LanguageManager languageManager;
     private EntityEditorExpansion papiExpansion;
 
@@ -30,6 +32,7 @@ public final class EntityEditor extends JavaPlugin {
         this.sessionManager = new EditorSessionManager(this);
         this.guiManager = new GUIManager(this);
         this.pickerGui = new EntityPickerGUI(this);
+        this.hiddenNameManager = new HiddenNameManager(this);
 
         if (getCommand("ee") != null) {
             EditorCommand editorCommand = new EditorCommand(this);
@@ -44,6 +47,8 @@ public final class EntityEditor extends JavaPlugin {
         protectionListener.registerEntityBreakProtection(this);
         getServer().getPluginManager().registerEvents(guiManager, this);
         getServer().getPluginManager().registerEvents(pickerGui, this);
+        getServer().getPluginManager().registerEvents(hiddenNameManager, this);
+        hiddenNameManager.start();
 
         if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
             this.papiExpansion = new EntityEditorExpansion(this);
@@ -59,6 +64,7 @@ public final class EntityEditor extends JavaPlugin {
             papiExpansion.unregister();
             papiExpansion = null;
         }
+        if (hiddenNameManager != null) hiddenNameManager.shutdown();
         if (guiManager != null) guiManager.closeAllAndRestore();
         if (sessionManager != null) sessionManager.shutdownRestore();
         getLogger().info("EvergreenEntityEditor disabled.");
@@ -67,5 +73,6 @@ public final class EntityEditor extends JavaPlugin {
     public EditorSessionManager getSessionManager() { return sessionManager; }
     public GUIManager getGuiManager() { return guiManager; }
     public EntityPickerGUI getPickerGui() { return pickerGui; }
+    public HiddenNameManager getHiddenNameManager() { return hiddenNameManager; }
     public LanguageManager getLang() { return languageManager; }
 }
